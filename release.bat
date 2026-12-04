@@ -4,8 +4,9 @@ setlocal enabledelayedexpansion
 
 set "APP_NAME=학급반편성매니저"
 set "ENTRY_SCRIPT=반배치.py"
-set "VERSION_FILE=.\version.txt"
+set "VERSION_FILE=.\VERSION.txt"
 set "DIST_DIR=.\dist\%APP_NAME%"
+set "RELEASE_DIR=.\release"
 
 set "RAW_VER="
 if exist "%VERSION_FILE%" (
@@ -25,10 +26,10 @@ if defined RAW_VER (
 )
 
 if defined VER_TAG (
-    set "ZIP_PATH=.\dist\%APP_NAME%_!VER_TAG!.zip"
+    set "ZIP_PATH=%RELEASE_DIR%\%APP_NAME%_!VER_TAG!.zip"
 ) else (
     echo [안내] %VERSION_FILE% 에서 유효한 버전을 찾지 못해 버전명 없이 압축합니다.
-    set "ZIP_PATH=.\dist\%APP_NAME%.zip"
+    set "ZIP_PATH=%RELEASE_DIR%\%APP_NAME%.zip"
 )
 
 echo [%APP_NAME%] PyInstaller 빌드 시작...
@@ -63,6 +64,8 @@ if errorlevel 1 goto :copy_fail
 copy /Y ".\TEMPLATE.hwpx" "%DIST_DIR%\" >nul
 if errorlevel 1 goto :copy_fail
 
+if not exist "%RELEASE_DIR%" mkdir "%RELEASE_DIR%"
+
 echo [%APP_NAME%] ZIP 압축 중 (!ZIP_PATH!)...
 if exist "!ZIP_PATH!" del /F /Q "!ZIP_PATH!"
 
@@ -74,8 +77,8 @@ if errorlevel 1 (
 )
 
 echo [완료] 빌드 및 압축이 끝났습니다.
-echo        폴더: %DIST_DIR%
-echo        압축: !ZIP_PATH!
+echo        빌드 폴더: %DIST_DIR%
+echo        배포 압축: !ZIP_PATH!
 pause
 exit /b 0
 
