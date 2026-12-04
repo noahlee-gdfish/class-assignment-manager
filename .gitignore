@@ -1,4 +1,7 @@
+build/
+dist/
 결과/
 *.xlsx
+*.spec
 !조건양식.xlsx
 !학생명단양식.xlsx
