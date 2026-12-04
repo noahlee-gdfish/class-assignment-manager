@@ -1,1 +1,0 @@
-_internal 폴더와 teamplate.hwpx 파일은 반드시 필요
