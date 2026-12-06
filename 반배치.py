@@ -28,45 +28,7 @@ except ImportError:
 from pathlib import Path
 import sys
 
-
-def _load_version(default: str = "1.01", filename: str = "VERSION.txt") -> str:
-    candidates: list[Path] = []
-
-    # PyInstaller 패키징 실행 시 번들 내부 또는 실행 파일 옆 경로 우선 확인
-    if getattr(sys, "frozen", False):
-        candidates.append(Path(sys.executable).resolve().parent / filename)
-        meipass = getattr(sys, "_MEIPASS", None)
-        if meipass:
-            candidates.append(Path(meipass) / filename)
-    else:
-        candidates.append(Path(__file__).resolve().parent / filename)
-
-    # 현재 작업 디렉토리 기준 fallback
-    candidates.append(Path.cwd() / filename)
-
-    seen: set[Path] = set()
-    for path in candidates:
-        resolved = path.resolve()
-        if resolved in seen:
-            continue
-        seen.add(resolved)
-
-        if resolved.is_file():
-            content = resolved.read_text(encoding="utf-8-sig").strip()
-            if content:
-                # "VERSION = '1.01'" 또는 "1.01" 형태 모두 처리
-                first_line = content.splitlines()[0].strip()
-                if "=" in first_line:
-                    first_line = first_line.split("=", 1)[1].strip()
-                cleaned = first_line.strip().strip('"').strip("'").strip()
-                if cleaned:
-                    return cleaned
-
-    return default
-
-
-VERSION = _load_version("0.0", "VERSION.txt")
-
+VERSION = "1.03"
 DEVELOPER = "백수고등어"
 REG_PATH = r"Software\ClassAssignmentManager"
 HWPX_TEMPLATE_NAME = "TEMPLATE.hwpx"
