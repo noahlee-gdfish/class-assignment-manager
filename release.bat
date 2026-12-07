@@ -3,7 +3,7 @@ chcp 65001 >nul
 setlocal enabledelayedexpansion
 
 set "APP_NAME=학급반편성매니저"
-set "ENTRY_SCRIPT=반배치.py"
+set "ENTRY_SCRIPT=main.py"
 set "DIST_DIR=.\dist\%APP_NAME%"
 set "RELEASE_DIR=.\release"
 
@@ -33,6 +33,7 @@ if defined VER_TAG (
 
 echo [%APP_NAME%] PyInstaller 빌드 시작...
 python -m PyInstaller --noconfirm --onedir --windowed --name "%APP_NAME%" ^
+    --add-data "TEMPLATE.hwpx;." ^
     --exclude-module matplotlib ^
     --exclude-module PIL ^
     --exclude-module scipy ^
