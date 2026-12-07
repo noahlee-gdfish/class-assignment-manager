@@ -1,7 +1,7 @@
 """학급 반 편성 매니저 - 실행 진입점"""
 from classmgr.gui import ClassAssignmentApp, tk
 
-VERSION = "1.1"
+VERSION = "1.1.01"
 DEVELOPER = "백수고등어"
 
 
