@@ -34,7 +34,7 @@ class ClassAssignmentApp:
         self.root.title("학급 반 편성 매니저")
         self.root.geometry("720x540")
         self.root.minsize(680, 480)
-        self.root.configure(bg="#F3F5F8")
+        self.root.configure(bg="#0D0F12")
 
         self.student_file_path = tk.StringVar()
         self.basic_cond_path = tk.StringVar()
@@ -52,16 +52,57 @@ class ClassAssignmentApp:
     def setup_styles(self):
         style = ttk.Style(self.root)
         try:
-            style.theme_use("vista")
+            style.theme_use("clam")
         except tk.TclError:
             pass
-        style.configure("App.TFrame", background="#F3F5F8")
-        style.configure("Card.TFrame", background="#FFFFFF", relief="solid", borderwidth=1)
-        style.configure("Title.TLabel", background="#F3F5F8", foreground="#111827", font=("맑은 고딕", 16, "bold"))
-        style.configure("Section.TLabel", background="#FFFFFF", foreground="#1F2937", font=("맑은 고딕", 10, "bold"))
-        style.configure("Field.TLabel", background="#FFFFFF", foreground="#374151", font=("맑은 고딕", 10))
-        style.configure("Status.TLabel", background="#F3F5F8", foreground="#4B5563", font=("맑은 고딕", 9))
-        style.configure("Browse.TButton", font=("맑은 고딕", 9))
+
+        bg_app = "#0D0F12"
+        bg_card = "#1A1D24"
+        border_card = "#2E3440"
+        fg_primary = "#F3F4F6"
+        fg_secondary = "#E5E7EB"
+        fg_muted = "#9CA3AF"
+        progress_fill = "#3B6EA5"
+
+        style.configure("App.TFrame", background=bg_app)
+        style.configure(
+            "Card.TFrame",
+            background=bg_card,
+            relief="solid",
+            borderwidth=1,
+            bordercolor=border_card,
+        )
+        style.configure("Title.TLabel", background=bg_app, foreground=fg_primary, font=("맑은 고딕", 16, "bold"))
+        style.configure("Section.TLabel", background=bg_card, foreground=fg_primary, font=("맑은 고딕", 10, "bold"))
+        style.configure("Field.TLabel", background=bg_card, foreground=fg_secondary, font=("맑은 고딕", 10))
+        style.configure("Status.TLabel", background=bg_app, foreground=fg_muted, font=("맑은 고딕", 9))
+        style.configure("TSeparator", background=border_card)
+
+        style.configure(
+            "Browse.TButton",
+            background="#22262E",
+            foreground=fg_primary,
+            bordercolor="#3B4252",
+            lightcolor="#22262E",
+            darkcolor="#22262E",
+            font=("맑은 고딕", 9, "bold"),
+            padding=(8, 4),
+        )
+        style.map(
+            "Browse.TButton",
+            background=[("active", "#2C323D"), ("pressed", "#1B1E25")],
+            foreground=[("active", "#FFFFFF"), ("disabled", "#6B7280")],
+            bordercolor=[("active", "#5879A6")],
+        )
+
+        style.configure(
+            "Dark.Horizontal.TProgressbar",
+            troughcolor="#15181E",
+            background=progress_fill,
+            bordercolor="#2B303B",
+            lightcolor=progress_fill,
+            darkcolor=progress_fill,
+        )
 
     def _reg_read(self, key, name, default=""):
         try:
@@ -124,13 +165,15 @@ class ClassAssignmentApp:
         ttk.Separator(card, orient="horizontal").grid(row=3, column=0, columnspan=3, sticky="ew", pady=(8, 10))
 
         ttk.Label(card, text="편성 반 개수", style="Field.TLabel").grid(row=4, column=0, sticky="w", pady=4)
-        count_box = tk.Frame(card, bg="#FFFFFF")
+        count_box = tk.Frame(card, bg="#1A1D24")
         count_box.grid(row=4, column=1, columnspan=2, sticky="w", pady=4)
         tk.Entry(
             count_box, textvariable=self.class_count_var, width=8, font=("맑은 고딕", 10, "bold"),
-            justify="center", relief="solid", bd=1, bg="#F9FAFB", fg="#111827",
-        ).pack(side="left")
-        tk.Label(count_box, text="개 반", bg="#FFFFFF", fg="#374151", font=("맑은 고딕", 9)).pack(
+            justify="center", relief="solid", bd=1, bg="#121418", fg="#F9FAFB",
+            insertbackground="#6894C9", highlightthickness=1,
+            highlightbackground="#4B5563", highlightcolor="#6894C9",
+        ).pack(side="left", ipady=2)
+        tk.Label(count_box, text="개 반", bg="#1A1D24", fg="#E5E7EB", font=("맑은 고딕", 9)).pack(
             side="left", padx=(6, 0)
         )
 
@@ -138,33 +181,41 @@ class ClassAssignmentApp:
             card,
             text="이지에듀형식 출력 (hwpx 파일 추가 생성)",
             variable=self.neis_easyedu_var,
-            bg="#FFFFFF",
-            fg="#1F2937",
-            activebackground="#FFFFFF",
-            selectcolor="#FFFFFF",
+            bg="#1A1D24",
+            fg="#F3F4F6",
+            activebackground="#1A1D24",
+            activeforeground="#FFFFFF",
+            selectcolor="#121418",
+            highlightthickness=0,
+            bd=0,
             font=("맑은 고딕", 10, "bold"),
         )
         easyedu_chk.grid(row=5, column=0, columnspan=3, sticky="w", pady=(8, 2))
 
         self.run_btn = tk.Button(
             outer, text="반 편성 실행 및 저장", command=self.run_assignment,
-            bg="#2563EB", activebackground="#1D4ED8", fg="white", activeforeground="white",
+            bg="#2B4C7E", activebackground="#355C96", fg="#F3F4F6", activeforeground="#FFFFFF",
+            disabledforeground="#6B7280",
             font=("맑은 고딕", 11, "bold"), relief="flat", bd=0, pady=11, cursor="hand2",
         )
-        self.run_btn.pack(fill="x", pady=(14, 8))
+        self.run_btn.bind("<Enter>", lambda _e: self.run_btn.config(bg="#355C96") if self.run_btn["state"] == "normal" else None)
+        self.run_btn.bind("<Leave>", lambda _e: self.run_btn.config(bg="#2B4C7E") if self.run_btn["state"] == "normal" else None)
+        self.run_btn.pack(fill="x", pady=(14, 10))
 
-        self.progress = ttk.Progressbar(outer, mode="determinate", maximum=100)
+        self.progress = ttk.Progressbar(
+            outer, style="Dark.Horizontal.TProgressbar", mode="determinate", maximum=100
+        )
         self.progress.pack(fill="x", pady=(0, 6))
         ttk.Label(outer, textvariable=self.status_var, style="Status.TLabel", wraplength=660).pack(anchor="w")
 
-        footer_box = tk.Frame(outer, bg="#F3F5F8")
+        footer_box = tk.Frame(outer, bg="#0D0F12")
         footer_box.pack(side="bottom", fill="x", pady=(8, 0))
 
         tk.Label(
             footer_box,
             text=f"개발자 : {self.developer} | 버전 : v{self.version}",
-            bg="#F3F5F8",
-            fg="#6B7280",
+            bg="#0D0F12",
+            fg="#9CA3AF",
             font=("맑은 고딕", 9),
         ).pack(anchor="e", pady=0)
 
@@ -173,13 +224,16 @@ class ClassAssignmentApp:
             row=row_idx, column=0, sticky="w", pady=5, padx=(0, 12)
         )
         entry = tk.Entry(
-            parent, textvariable=path_var, state="readonly", readonlybackground="#F9FAFB",
-            fg="#111827", relief="solid", bd=1, font=("맑은 고딕", 9),
+            parent, textvariable=path_var, relief="solid", bd=1,
+            bg="#121418", fg="#F9FAFB", insertbackground="#6894C9",
+            highlightthickness=1, highlightbackground="#4B5563", highlightcolor="#6894C9",
+            font=("맑은 고딕", 9),
         )
-        entry.grid(row=row_idx, column=1, sticky="ew", pady=5, padx=(0, 8), ipady=3)
+        entry.bind("<Key>", lambda _e: "break")
+        entry.grid(row=row_idx, column=1, sticky="ew", pady=5, padx=(0, 8), ipady=4)
         ttk.Button(
             parent, text="파일 찾기", style="Browse.TButton",
-            command=lambda: self.browse_file(path_var, filetypes), width=18,
+            command=lambda: self.browse_file(path_var, filetypes), width=16,
         ).grid(row=row_idx, column=2, pady=5)
 
     def browse_file(self, path_var, filetypes):
@@ -240,7 +294,7 @@ class ClassAssignmentApp:
                         return
 
         self.save_config()
-        self.run_btn.config(state="disabled")
+        self.run_btn.config(state="disabled", bg="#22262F")
         self.progress["value"] = 0
         self.status_var.set("데이터를 불러오고 반 편성을 계산하는 중입니다...")
         self.msg_queue = queue.Queue()
@@ -366,6 +420,6 @@ class ClassAssignmentApp:
         except queue.Empty:
             pass
         if finished:
-            self.run_btn.config(state="normal")
+            self.run_btn.config(state="normal", bg="#2B4C7E")
         else:
             self.root.after(100, self._poll)
