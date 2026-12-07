@@ -3,6 +3,7 @@
 import os
 import queue
 import threading
+import sys
 
 try:
     import tkinter as tk
@@ -243,8 +244,15 @@ class ClassAssignmentApp:
             path_var.set(os.path.normpath(file_path))
             self.save_config()
 
+    def _get_app_base_dir(self) -> str:
+        if getattr(sys, "frozen", False) and getattr(sys, "executable", None):
+            return os.path.dirname(os.path.abspath(sys.executable))
+        if sys.argv and sys.argv[0]:
+            return os.path.dirname(os.path.abspath(sys.argv[0]))
+        return os.getcwd()
+
     def _build_output_paths(self, student_file_path: str, make_hwpx: bool):
-        base_dir = os.path.dirname(student_file_path) if student_file_path else os.getcwd()
+        base_dir = self._get_app_base_dir()
         out_dir = os.path.join(base_dir, "결과")
         excel_path = os.path.join(out_dir, "반배치_결과.xlsx")
         hwpx_paths = None
