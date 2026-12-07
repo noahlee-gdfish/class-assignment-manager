@@ -1,11 +1,43 @@
 """결과 엑셀 저장"""
 
 from openpyxl import Workbook
-from openpyxl.styles import Alignment, Font, PatternFill
+from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 
 from .assignment import build_report
 from .utils import class_label, increment_grade, norm_text, parse_number, sort_key_code
+
+_THIN_SIDE = Side(style="thin", color="000000")
+_MED_SIDE = Side(style="medium", color="000000")
+
+
+def apply_table_borders(ws, min_row, max_row, min_col, max_col, header_row=None):
+    """테이블 영역의 모든 셀에 기본 테두리를 넣고, 최외곽과 헤더는 두꺼운 테두리로 지정합니다."""
+    if max_row < min_row or max_col < min_col:
+        return
+
+    h_row = header_row if header_row is not None else min_row
+
+    for r in range(min_row, max_row + 1):
+        is_top_edge = r == min_row
+        is_bottom_edge = r == max_row
+        is_header = r == h_row
+
+        for c in range(min_col, max_col + 1):
+            is_left_edge = c == min_col
+            is_right_edge = c == max_col
+
+            top = _MED_SIDE if (is_top_edge or is_header) else _THIN_SIDE
+            bottom = _MED_SIDE if (is_bottom_edge or is_header) else _THIN_SIDE
+            left = _MED_SIDE if is_left_edge else _THIN_SIDE
+            right = _MED_SIDE if is_right_edge else _THIN_SIDE
+
+            ws.cell(row=r, column=c).border = Border(
+                top=top,
+                bottom=bottom,
+                left=left,
+                right=right,
+            )
 
 
 def apply_header_filter(ws, num_cols, num_rows):
@@ -167,7 +199,7 @@ _TOTAL_HEADERS = [
 ]
 _CLASS_SHEET_COLS = [
     "고유번호", "현재반", "배정반번호", "이름", "성별",
-    "생년월일", "구분", "등수", "진상", "다문화", "비고",
+    "생년월일", "구분", "진상", "다문화", "비고",
 ]
 
 
@@ -205,6 +237,10 @@ def _fill_summary_sheet(ws, table, num_classes, student_name, cond_name, class_h
 
     _write_header(ws, class_headers, row=header_row, fill=_fill("E5E7EB"), center=True)
     _write_rows(ws, class_rows, start_row=header_row + 1, center=True)
+
+    num_cols = len(class_headers)
+    max_row = header_row + len(class_rows)
+    apply_table_borders(ws, header_row, max_row, 1, num_cols, header_row=header_row)
     autosize_columns(ws, start_row=header_row)
 
 
@@ -224,6 +260,10 @@ def _fill_verify_sheet(wv, verify_headers, verify_rows):
         for col_idx in (2, 3):
             wv.cell(row=row_idx, column=col_idx).alignment = Alignment(wrap_text=True, vertical="top")
 
+    num_cols = len(verify_headers)
+    max_row = 1 + len(verify_rows)
+    apply_table_borders(wv, 1, max_row, 1, num_cols, header_row=1)
+
     wv.column_dimensions["A"].width = 8
     wv.column_dimensions["B"].width = 56
     wv.column_dimensions["C"].width = 80
@@ -242,6 +282,10 @@ def _fill_total_sheet(wt, total_rows):
         for row_idx in range(2, len(total_rows) + 2):
             wt.cell(row=row_idx, column=t_idx).fill = highlight
     align_column_right(wt, _TOTAL_HEADERS, "고유번호")
+
+    num_cols = len(_TOTAL_HEADERS)
+    max_row = 1 + len(total_rows)
+    apply_table_borders(wt, 1, max_row, 1, num_cols, header_row=1)
     autosize_columns(wt)
 
 
@@ -259,7 +303,6 @@ def _add_class_sheets(wb, table, sorted_classes, num_classes):
                 table.value_at(student_i, "성별"),
                 table.value_at(student_i, "생년월일"),
                 table.value_at(student_i, "구분"),
-                table.value_at(student_i, "등수"),
                 table.value_at(student_i, "진상"),
                 table.value_at(student_i, "다문화"),
                 table.value_at(student_i, "비고"),
@@ -269,6 +312,10 @@ def _add_class_sheets(wb, table, sorted_classes, num_classes):
         _write_rows(wc, rows)
         apply_header_filter(wc, len(_CLASS_SHEET_COLS), len(members))
         align_column_right(wc, _CLASS_SHEET_COLS, "고유번호")
+
+        num_cols = len(_CLASS_SHEET_COLS)
+        max_row = 1 + len(members)
+        apply_table_borders(wc, 1, max_row, 1, num_cols, header_row=1)
         autosize_columns(wc)
 
 

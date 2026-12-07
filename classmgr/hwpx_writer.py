@@ -46,13 +46,16 @@ def _hwpx_para_xml(
     para_pr_id: int = 0,
     page_break: int = 0,
     para_id: int = 0,
+    sec_pr_xml: str = "",
 ) -> str:
     escaped = html.escape(text, quote=False)
     vertsize = 1400 if char_pr_id == 2 else 950
     return (
         f'<hp:p id="{para_id}" paraPrIDRef="{para_pr_id}" styleIDRef="0" '
         f'pageBreak="{page_break}" columnBreak="0" merged="0">'
-        f'<hp:run charPrIDRef="{char_pr_id}"><hp:t>{escaped}</hp:t></hp:run>'
+        f'<hp:run charPrIDRef="{char_pr_id}">'
+        f"{sec_pr_xml}"
+        f"<hp:t>{escaped}</hp:t></hp:run>"
         f"{_hwpx_lineseg_xml(vertsize=vertsize, width=51024)}"
         "</hp:p>"
     )
@@ -298,9 +301,7 @@ def _get_template_sec_open_tag(template_path: str) -> str:
     return m.group(0)
 
 
-_SEC_PR_XML = (
-    '<hp:p id="0" paraPrIDRef="0" styleIDRef="0" pageBreak="0" columnBreak="0" merged="0">'
-    '<hp:run charPrIDRef="0">'
+_SEC_PR_INNER_XML = (
     '<hp:secPr id="" textDirection="HORIZONTAL" spaceColumns="1134" tabStop="8000" '
     'outlineShapeIDRef="0" memoShapeIDRef="0" textVerticalWidthHead="0" masterPageCnt="0">'
     '<hp:grid lineGrid="0" charGrid="0" wonggojiFormat="0"/>'
@@ -329,8 +330,6 @@ _SEC_PR_XML = (
     '<hp:offset left="1417" right="1417" top="1417" bottom="1417"/>'
     "</hp:pageBorderFill>"
     "</hp:secPr>"
-    "</hp:run>"
-    "</hp:p>"
 )
 
 
@@ -464,15 +463,19 @@ def _build_hwpx_section0_xml(
     class_groups, sorted_group_keys = _group_students(table, assigned_class_name, num_classes, group_by)
     summary_blocks = _count_grade_gender(table, assigned_class_name, num_classes)
 
-    body_parts = [_SEC_PR_XML]
-    para_id = 1  # 문단/표를 추가할 때마다 1씩 증가
+    body_parts: list[str] = []
+    para_id = 0  # 첫 문단부터 순차 증가
 
-    def add_para(text, *, char_pr_id, para_pr_id, page_break):
+    def add_para(text, *, char_pr_id, para_pr_id, page_break, sec_pr_xml=""):
         nonlocal para_id
         body_parts.append(
             _hwpx_para_xml(
-                text, char_pr_id=char_pr_id, para_pr_id=para_pr_id,
-                page_break=page_break, para_id=para_id,
+                text,
+                char_pr_id=char_pr_id,
+                para_pr_id=para_pr_id,
+                page_break=page_break,
+                para_id=para_id,
+                sec_pr_xml=sec_pr_xml,
             )
         )
         para_id += 1
@@ -483,7 +486,13 @@ def _build_hwpx_section0_xml(
         student_rows = _roster_student_rows(
             table, members, assigned_class_name, assigned_class_no, group_by
         )
-        add_para(f"{c_key} 반편성 명단", char_pr_id=3, para_pr_id=0, page_break=1 if c_idx > 0 else 0)
+        add_para(
+            f"{c_key} 반편성 명단",
+            char_pr_id=3,
+            para_pr_id=0,
+            page_break=1 if c_idx > 0 else 0,
+            sec_pr_xml=_SEC_PR_INNER_XML if c_idx == 0 else "",
+        )
         body_parts.append(
             _hwpx_roster_table_xml(
                 student_rows,
@@ -500,7 +509,13 @@ def _build_hwpx_section0_xml(
     for chunk_idx, start in enumerate(range(0, len(summary_blocks), _SUMMARY_CHUNK_SIZE)):
         chunk = summary_blocks[start : start + _SUMMARY_CHUNK_SIZE]
         if chunk_idx == 0:
-            add_para("", char_pr_id=0, para_pr_id=0, page_break=1 if sorted_group_keys else 0)
+            add_para(
+                "",
+                char_pr_id=0,
+                para_pr_id=0,
+                page_break=1 if sorted_group_keys else 0,
+                sec_pr_xml=_SEC_PR_INNER_XML if not sorted_group_keys else "",
+            )
             add_para("학년학급 배정예정 학생수", char_pr_id=3, para_pr_id=1, page_break=0)
         else:
             add_para("", char_pr_id=0, para_pr_id=0, page_break=1)
