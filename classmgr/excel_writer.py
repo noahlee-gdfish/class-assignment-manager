@@ -139,21 +139,42 @@ def _build_assignment_lookup(table, result, num_classes):
     return sorted_classes, assigned_class_name, assigned_class_no
 
 
-def write_result_excel(save_path, table, result, num_classes, student_name="", cond_name=""):
-    class_headers, class_rows, verify_headers, verify_rows, unresolved = build_report(
-        table, result, num_classes
-    )
-    sorted_classes, assigned_class_name, assigned_class_no = _build_assignment_lookup(
-        table, result, num_classes
-    )
+def _fill(color):
+    return PatternFill(start_color=color, end_color=color, fill_type="solid")
 
-    total_headers = [
-        "고유번호", "학년", "반", "번호", "이름", "성별", "생년월일",
-        "구분", "진상", "다문화", "새학년", "배정반", "배정반번호", "비고",
-    ]
-    total_rows = []
+
+def _write_header(ws, headers, row=1, fill=None, center=False):
+    for col_idx, h in enumerate(headers, start=1):
+        cell = ws.cell(row=row, column=col_idx, value=h)
+        if fill is not None:
+            cell.font = Font(bold=True)
+            cell.fill = fill
+        if center:
+            cell.alignment = Alignment(horizontal="center")
+
+
+def _write_rows(ws, rows, start_row=2, center=False):
+    for r_offset, r_vals in enumerate(rows):
+        for col_idx, val in enumerate(r_vals, start=1):
+            c = ws.cell(row=start_row + r_offset, column=col_idx, value=val)
+            if center:
+                c.alignment = Alignment(horizontal="center")
+
+
+_TOTAL_HEADERS = [
+    "고유번호", "학년", "반", "번호", "이름", "성별", "생년월일",
+    "구분", "진상", "다문화", "새학년", "배정반", "배정반번호", "비고",
+]
+_CLASS_SHEET_COLS = [
+    "고유번호", "현재반", "배정반번호", "이름", "성별",
+    "생년월일", "구분", "등수", "진상", "다문화", "비고",
+]
+
+
+def _build_total_rows(table, assigned_class_name, assigned_class_no):
+    rows = []
     for i in sorted(range(len(table)), key=lambda i: sort_key_code(table.value_at(i, "고유번호"))):
-        row = [
+        rows.append([
             table.value_at(i, "고유번호"),
             table.value_at(i, "학년"),
             table.value_at(i, "현재반"),
@@ -168,13 +189,11 @@ def write_result_excel(save_path, table, result, num_classes, student_name="", c
             assigned_class_name[i],
             assigned_class_no[i],
             table.value_at(i, "비고"),
-        ]
-        total_rows.append(row)
+        ])
+    return rows
 
-    wb = Workbook()
 
-    # 1. 결과장표
-    ws = wb.active
+def _fill_summary_sheet(ws, table, num_classes, student_name, cond_name, class_headers, class_rows):
     ws.title = "결과장표"
     ws["A1"] = "반 편성 완료 장표"
     ws["A1"].font = Font(bold=True, size=13)
@@ -184,25 +203,13 @@ def write_result_excel(save_path, table, result, num_classes, student_name="", c
         cell.font = Font(bold=True, size=10)
     header_row = 2 + len(summary_lines) + 1
 
-    for col_idx, h in enumerate(class_headers, start=1):
-        cell = ws.cell(row=header_row, column=col_idx, value=h)
-        cell.font = Font(bold=True)
-        cell.fill = PatternFill(start_color="E5E7EB", end_color="E5E7EB", fill_type="solid")
-        cell.alignment = Alignment(horizontal="center")
-
-    for r_offset, r_vals in enumerate(class_rows):
-        row_idx = header_row + 1 + r_offset
-        for col_idx, val in enumerate(r_vals, start=1):
-            c = ws.cell(row=row_idx, column=col_idx, value=val)
-            c.alignment = Alignment(horizontal="center")
+    _write_header(ws, class_headers, row=header_row, fill=_fill("E5E7EB"), center=True)
+    _write_rows(ws, class_rows, start_row=header_row + 1, center=True)
     autosize_columns(ws, start_row=header_row)
 
-    # 2. 조건검증
-    wv = wb.create_sheet("조건검증")
-    for col_idx, h in enumerate(verify_headers, start=1):
-        cell = wv.cell(row=1, column=col_idx, value=h)
-        cell.font = Font(bold=True)
-        cell.fill = PatternFill(start_color="E5E7EB", end_color="E5E7EB", fill_type="solid")
+
+def _fill_verify_sheet(wv, verify_headers, verify_rows):
+    _write_header(wv, verify_headers, fill=_fill("E5E7EB"))
 
     red = Font(bold=True, color="C00000")
     for r_offset, r_vals in enumerate(verify_rows):
@@ -222,40 +229,29 @@ def write_result_excel(save_path, table, result, num_classes, student_name="", c
     wv.column_dimensions["C"].width = 80
     wv.column_dimensions["D"].width = 12
 
-    # 3. 전체편성결과
-    wt = wb.create_sheet("전체편성결과")
-    for col_idx, h in enumerate(total_headers, start=1):
-        wt.cell(row=1, column=col_idx, value=h)
-    for r_offset, r_vals in enumerate(total_rows):
-        row_idx = 2 + r_offset
-        for col_idx, val in enumerate(r_vals, start=1):
-            wt.cell(row=row_idx, column=col_idx, value=val)
 
-    last_col = len(total_headers)
-    apply_header_filter(wt, last_col, len(total_rows))
+def _fill_total_sheet(wt, total_rows):
+    _write_header(wt, _TOTAL_HEADERS)
+    _write_rows(wt, total_rows)
+
+    apply_header_filter(wt, len(_TOTAL_HEADERS), len(total_rows))
     for target_col_name in ("배정반", "배정반번호"):
-        t_idx = total_headers.index(target_col_name) + 1
-        wt.cell(row=1, column=t_idx).fill = PatternFill(start_color="FDE047", end_color="FDE047", fill_type="solid")
-        highlight = PatternFill(start_color="FEF08A", end_color="FEF08A", fill_type="solid")
+        t_idx = _TOTAL_HEADERS.index(target_col_name) + 1
+        wt.cell(row=1, column=t_idx).fill = _fill("FDE047")
+        highlight = _fill("FEF08A")
         for row_idx in range(2, len(total_rows) + 2):
             wt.cell(row=row_idx, column=t_idx).fill = highlight
-    align_column_right(wt, total_headers, "고유번호")
+    align_column_right(wt, _TOTAL_HEADERS, "고유번호")
     autosize_columns(wt)
 
-    # 4. 각반 시트 ('가', '나', '다', ...)
-    sheet_cols = [
-        "고유번호", "현재반", "배정반번호", "이름", "성별",
-        "생년월일", "구분", "등수", "진상", "다문화", "비고",
-    ]
+
+def _add_class_sheets(wb, table, sorted_classes, num_classes):
     for c in range(num_classes):
         members = sorted_classes[c]
-        name = class_label(c)
-        wc = wb.create_sheet(name)
-        for col_idx, h in enumerate(sheet_cols, start=1):
-            wc.cell(row=1, column=col_idx, value=h)
-        for idx, student_i in enumerate(members, start=1):
-            row_idx = 1 + idx
-            row_vals = [
+        wc = wb.create_sheet(class_label(c))
+        _write_header(wc, _CLASS_SHEET_COLS)
+        rows = [
+            [
                 table.value_at(student_i, "고유번호"),
                 table.value_at(student_i, "현재반"),
                 idx,
@@ -268,11 +264,28 @@ def write_result_excel(save_path, table, result, num_classes, student_name="", c
                 table.value_at(student_i, "다문화"),
                 table.value_at(student_i, "비고"),
             ]
-            for col_idx, val in enumerate(row_vals, start=1):
-                wc.cell(row=row_idx, column=col_idx, value=val)
-        apply_header_filter(wc, len(sheet_cols), len(members))
-        align_column_right(wc, sheet_cols, "고유번호")
+            for idx, student_i in enumerate(members, start=1)
+        ]
+        _write_rows(wc, rows)
+        apply_header_filter(wc, len(_CLASS_SHEET_COLS), len(members))
+        align_column_right(wc, _CLASS_SHEET_COLS, "고유번호")
         autosize_columns(wc)
+
+
+def write_result_excel(save_path, table, result, num_classes, student_name="", cond_name=""):
+    class_headers, class_rows, verify_headers, verify_rows, unresolved = build_report(
+        result, num_classes
+    )
+    sorted_classes, assigned_class_name, assigned_class_no = _build_assignment_lookup(
+        table, result, num_classes
+    )
+    total_rows = _build_total_rows(table, assigned_class_name, assigned_class_no)
+
+    wb = Workbook()
+    _fill_summary_sheet(wb.active, table, num_classes, student_name, cond_name, class_headers, class_rows)
+    _fill_verify_sheet(wb.create_sheet("조건검증"), verify_headers, verify_rows)
+    _fill_total_sheet(wb.create_sheet("전체편성결과"), total_rows)
+    _add_class_sheets(wb, table, sorted_classes, num_classes)
 
     wb.save(save_path)
     return unresolved

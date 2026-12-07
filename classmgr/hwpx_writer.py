@@ -298,22 +298,49 @@ def _get_template_sec_open_tag(template_path: str) -> str:
     return m.group(0)
 
 
-def _build_hwpx_section0_xml(
-    table: StudentTable,
-    result: AssignmentResult,
-    num_classes: int,
-    template_path: str | None = None,
-    group_by: str = "current",
-) -> bytes:
-    tpl_path = template_path or _resolve_hwpx_template_path()
-    sec_open_tag = _get_template_sec_open_tag(tpl_path)
+_SEC_PR_XML = (
+    '<hp:p id="0" paraPrIDRef="0" styleIDRef="0" pageBreak="0" columnBreak="0" merged="0">'
+    '<hp:run charPrIDRef="0">'
+    '<hp:secPr id="" textDirection="HORIZONTAL" spaceColumns="1134" tabStop="8000" '
+    'outlineShapeIDRef="0" memoShapeIDRef="0" textVerticalWidthHead="0" masterPageCnt="0">'
+    '<hp:grid lineGrid="0" charGrid="0" wonggojiFormat="0"/>'
+    '<hp:startNum pageStartsOn="BOTH" page="0" pic="0" tbl="0" equation="0"/>'
+    '<hp:visibility hideFirstHeader="0" hideFirstFooter="0" hideFirstMasterPage="0" '
+    'border="SHOW_ALL" fill="SHOW_ALL" hideFirstPageNum="0" hideFirstEmptyLine="0" showLineNumber="0"/>'
+    '<hp:lineNumberShape restartType="0" countBy="0" distance="0" startNumber="0"/>'
+    '<hp:pagePr landscape="WIDELY" width="59528" height="84188" gutterType="LEFT_ONLY">'
+    '<hp:margin header="0" footer="0" gutter="0" left="4252" right="4252" top="4252" bottom="4252"/>'
+    "</hp:pagePr>"
+    "<hp:footNotePr>"
+    '<hp:autoNumFormat type="DIGIT" userChar="" prefixChar="" suffixChar=")" supscript="0"/>'
+    '<hp:noteLine length="-1" type="SOLID" width="0.12 mm" color="#000000"/>'
+    '<hp:noteSpacing betweenNotes="283" belowLine="567" aboveLine="850"/>'
+    '<hp:numbering type="CONTINUOUS" newNum="1"/>'
+    '<hp:placement place="EACH_COLUMN" beneathText="0"/>'
+    "</hp:footNotePr>"
+    "<hp:endNotePr>"
+    '<hp:autoNumFormat type="DIGIT" userChar="" prefixChar="" suffixChar=")" supscript="0"/>'
+    '<hp:noteLine length="-1" type="SOLID" width="0.12 mm" color="#000000"/>'
+    '<hp:noteSpacing betweenNotes="0" belowLine="567" aboveLine="850"/>'
+    '<hp:numbering type="CONTINUOUS" newNum="1"/>'
+    '<hp:placement place="END_OF_DOCUMENT" beneathText="0"/>'
+    "</hp:endNotePr>"
+    '<hp:pageBorderFill type="BOTH" borderFillIDRef="1" textBorder="PAPER" headerInside="0" footerInside="0" fillArea="PAPER">'
+    '<hp:offset left="1417" right="1417" top="1417" bottom="1417"/>'
+    "</hp:pageBorderFill>"
+    "</hp:secPr>"
+    "</hp:run>"
+    "</hp:p>"
+)
 
-    _, assigned_class_name, assigned_class_no = _build_assignment_lookup(
-        table, result, num_classes
-    )
 
-    roster_widths = [3200, 3200, 3200, 5200, 3200, 6800, 3400, 3400, 3400, 10788]
+_ROSTER_WIDTHS = [3200, 3200, 3200, 5200, 3200, 6800, 3400, 3400, 3400, 10788]
+_SUMMARY_WIDTHS = [6800, 4200, 5312, 5312, 5312, 5312, 5312, 5312, 6128]
+_SUMMARY_CHUNK_SIZE = 12  # 학년학급 배정예정 학생수 표 한 장에 넣는 블록 수
 
+
+def _group_students(table, assigned_class_name, num_classes, group_by):
+    """학생 인덱스를 명단 표 단위(반)로 묶고, 표 출력 순서(정렬된 키)를 함께 돌려준다."""
     class_groups: dict[str, list[int]] = {}
     if group_by == "assigned":
         for i in range(len(table)):
@@ -321,29 +348,33 @@ def _build_hwpx_section0_xml(
             class_groups.setdefault(c_key, []).append(i)
 
         assigned_order = {class_label(c): c for c in range(num_classes)}
-        sorted_group_keys = sorted(
+        sorted_keys = sorted(
             class_groups.keys(),
             key=lambda lbl: (0, assigned_order[lbl], lbl) if lbl in assigned_order else (1, 0, lbl),
         )
-    else:
-        has_current_class = table.has_col("현재반") and any(
-            norm_text(table.value_at(i, "현재반")) != "" for i in range(len(table))
-        )
-        for i in range(len(table)):
-            if has_current_class:
-                c_key = norm_text(table.value_at(i, "현재반")) or "미지정"
-            else:
-                c_key = assigned_class_name[i] or "미지정"
-            class_groups.setdefault(c_key, []).append(i)
+        return class_groups, sorted_keys
 
-        def _class_sort_key(label: str):
-            num = parse_number(label)
-            if num is not None and re.fullmatch(r"\d+\s*반?", label):
-                return (0, int(num), label)
-            return (1, 0, label)
+    has_current_class = table.has_col("현재반") and any(
+        norm_text(table.value_at(i, "현재반")) != "" for i in range(len(table))
+    )
+    for i in range(len(table)):
+        if has_current_class:
+            c_key = norm_text(table.value_at(i, "현재반")) or "미지정"
+        else:
+            c_key = assigned_class_name[i] or "미지정"
+        class_groups.setdefault(c_key, []).append(i)
 
-        sorted_group_keys = sorted(class_groups.keys(), key=_class_sort_key)
+    def _class_sort_key(label: str):
+        num = parse_number(label)
+        if num is not None and re.fullmatch(r"\d+\s*반?", label):
+            return (0, int(num), label)
+        return (1, 0, label)
 
+    return class_groups, sorted(class_groups.keys(), key=_class_sort_key)
+
+
+def _count_grade_gender(table, assigned_class_name, num_classes):
+    """새 학년/반별 남·여·계 인원을 세어 (반 이름, 학년별 집계, 합계행 여부) 블록 목록으로 돌려준다."""
     summary_class_labels = [class_label(c) for c in range(num_classes)]
     per_class_grade_gender: dict[str, dict[int, dict[str, int]]] = {
         lbl: {g: {"m": 0, "f": 0, "t": 0} for g in range(1, 7)}
@@ -372,171 +403,119 @@ def _build_hwpx_section0_xml(
             per_class_grade_gender[c_lbl][g_num]["f"] += 1
             total_grade_gender[g_num]["f"] += 1
 
-    all_summary_blocks: list[tuple[str, dict[int, dict[str, int]], bool]] = [
+    blocks: list[tuple[str, dict[int, dict[str, int]], bool]] = [
         (lbl, per_class_grade_gender[lbl], False) for lbl in summary_class_labels
     ]
-    all_summary_blocks.append(("계", total_grade_gender, True))
-    summary_widths = [6800, 4200, 5312, 5312, 5312, 5312, 5312, 5312, 6128]
+    blocks.append(("계", total_grade_gender, True))
+    return blocks
 
-    sec_pr = (
-        '<hp:p id="0" paraPrIDRef="0" styleIDRef="0" pageBreak="0" columnBreak="0" merged="0">'
-        '<hp:run charPrIDRef="0">'
-        '<hp:secPr id="" textDirection="HORIZONTAL" spaceColumns="1134" tabStop="8000" '
-        'outlineShapeIDRef="0" memoShapeIDRef="0" textVerticalWidthHead="0" masterPageCnt="0">'
-        '<hp:grid lineGrid="0" charGrid="0" wonggojiFormat="0"/>'
-        '<hp:startNum pageStartsOn="BOTH" page="0" pic="0" tbl="0" equation="0"/>'
-        '<hp:visibility hideFirstHeader="0" hideFirstFooter="0" hideFirstMasterPage="0" '
-        'border="SHOW_ALL" fill="SHOW_ALL" hideFirstPageNum="0" hideFirstEmptyLine="0" showLineNumber="0"/>'
-        '<hp:lineNumberShape restartType="0" countBy="0" distance="0" startNumber="0"/>'
-        '<hp:pagePr landscape="WIDELY" width="59528" height="84188" gutterType="LEFT_ONLY">'
-        '<hp:margin header="0" footer="0" gutter="0" left="4252" right="4252" top="4252" bottom="4252"/>'
-        "</hp:pagePr>"
-        "<hp:footNotePr>"
-        '<hp:autoNumFormat type="DIGIT" userChar="" prefixChar="" suffixChar=")" supscript="0"/>'
-        '<hp:noteLine length="-1" type="SOLID" width="0.12 mm" color="#000000"/>'
-        '<hp:noteSpacing betweenNotes="283" belowLine="567" aboveLine="850"/>'
-        '<hp:numbering type="CONTINUOUS" newNum="1"/>'
-        '<hp:placement place="EACH_COLUMN" beneathText="0"/>'
-        "</hp:footNotePr>"
-        "<hp:endNotePr>"
-        '<hp:autoNumFormat type="DIGIT" userChar="" prefixChar="" suffixChar=")" supscript="0"/>'
-        '<hp:noteLine length="-1" type="SOLID" width="0.12 mm" color="#000000"/>'
-        '<hp:noteSpacing betweenNotes="0" belowLine="567" aboveLine="850"/>'
-        '<hp:numbering type="CONTINUOUS" newNum="1"/>'
-        '<hp:placement place="END_OF_DOCUMENT" beneathText="0"/>'
-        "</hp:endNotePr>"
-        '<hp:pageBorderFill type="BOTH" borderFillIDRef="1" textBorder="PAPER" headerInside="0" footerInside="0" fillArea="PAPER">'
-        '<hp:offset left="1417" right="1417" top="1417" bottom="1417"/>'
-        "</hp:pageBorderFill>"
-        "</hp:secPr>"
-        "</hp:run>"
-        "</hp:p>"
-    )
 
-    body_parts = [sec_pr]
-    para_id_counter = 1
-    tbl_id_counter = 1001
-
-    for c_idx, c_key in enumerate(sorted_group_keys):
+def _roster_student_rows(table, members, assigned_class_name, assigned_class_no, group_by):
+    """명단 표 한 장에 들어갈 학생 행(10칸)을 만든다. group_by 에 따라 앞쪽 칸 순서가 달라진다."""
+    rows = []
+    for idx in members:
+        old_part = [
+            norm_text(table.value_at(idx, "학년")),
+            norm_text(table.value_at(idx, "현재반")),
+            norm_text(table.value_at(idx, "현재번호")),
+        ]
+        new_part = [
+            increment_grade(table.value_at(idx, "학년")),
+            assigned_class_name[idx],
+            str(assigned_class_no[idx]),
+        ]
+        person = [
+            norm_text(table.value_at(idx, "이름")),
+            norm_text(table.value_at(idx, "성별")),
+            norm_text(table.value_at(idx, "생년월일")),
+        ]
+        memo = norm_text(table.value_at(idx, "비고"))
         if group_by == "assigned":
-            members = sorted(
-                class_groups[c_key],
-                key=lambda idx: (assigned_class_no[idx], sort_key_code(table.value_at(idx, "고유번호"))),
-            )
-            student_rows = [
-                [
-                    increment_grade(table.value_at(idx, "학년")),
-                    assigned_class_name[idx],
-                    str(assigned_class_no[idx]),
-                    norm_text(table.value_at(idx, "이름")),
-                    norm_text(table.value_at(idx, "성별")),
-                    norm_text(table.value_at(idx, "생년월일")),
-                    norm_text(table.value_at(idx, "학년")),
-                    norm_text(table.value_at(idx, "현재반")),
-                    norm_text(table.value_at(idx, "현재번호")),
-                    norm_text(table.value_at(idx, "비고")),
-                ]
-                for idx in members
-            ]
+            # 새 학년·반·번호 / 이름·성별·생년월일 / 기존 학년·반·번호 / 비고
+            rows.append(new_part + person + old_part + [memo])
         else:
-            members = sorted(
-                class_groups[c_key],
-                key=lambda idx: sort_key_code(table.value_at(idx, "고유번호")),
-            )
-            student_rows = [
-                [
-                    norm_text(table.value_at(idx, "학년")),
-                    norm_text(table.value_at(idx, "현재반")),
-                    norm_text(table.value_at(idx, "현재번호")),
-                    norm_text(table.value_at(idx, "이름")),
-                    norm_text(table.value_at(idx, "성별")),
-                    norm_text(table.value_at(idx, "생년월일")),
-                    increment_grade(table.value_at(idx, "학년")),
-                    assigned_class_name[idx],
-                    str(assigned_class_no[idx]),
-                    norm_text(table.value_at(idx, "비고")),
-                ]
-                for idx in members
-            ]
+            # 기존 학년·반·번호 / 이름·성별·생년월일 / 새 학년·반·번호 / 비고
+            rows.append(old_part + person + new_part + [memo])
+    return rows
 
+
+def _sorted_members(table, indices, assigned_class_no, group_by):
+    if group_by == "assigned":
+        return sorted(
+            indices,
+            key=lambda idx: (assigned_class_no[idx], sort_key_code(table.value_at(idx, "고유번호"))),
+        )
+    return sorted(indices, key=lambda idx: sort_key_code(table.value_at(idx, "고유번호")))
+
+
+def _build_hwpx_section0_xml(
+    table: StudentTable,
+    result: AssignmentResult,
+    num_classes: int,
+    template_path: str | None = None,
+    group_by: str = "current",
+) -> bytes:
+    tpl_path = template_path or _resolve_hwpx_template_path()
+    sec_open_tag = _get_template_sec_open_tag(tpl_path)
+
+    _, assigned_class_name, assigned_class_no = _build_assignment_lookup(
+        table, result, num_classes
+    )
+    class_groups, sorted_group_keys = _group_students(table, assigned_class_name, num_classes, group_by)
+    summary_blocks = _count_grade_gender(table, assigned_class_name, num_classes)
+
+    body_parts = [_SEC_PR_XML]
+    para_id = 1  # 문단/표를 추가할 때마다 1씩 증가
+
+    def add_para(text, *, char_pr_id, para_pr_id, page_break):
+        nonlocal para_id
         body_parts.append(
             _hwpx_para_xml(
-                f"{c_key} 반편성 명단",
-                char_pr_id=3,
-                para_pr_id=0,
-                page_break=1 if c_idx > 0 else 0,
-                para_id=para_id_counter,
+                text, char_pr_id=char_pr_id, para_pr_id=para_pr_id,
+                page_break=page_break, para_id=para_id,
             )
         )
-        para_id_counter += 1
+        para_id += 1
 
+    # 1) 반별 명단 표
+    for c_idx, c_key in enumerate(sorted_group_keys):
+        members = _sorted_members(table, class_groups[c_key], assigned_class_no, group_by)
+        student_rows = _roster_student_rows(
+            table, members, assigned_class_name, assigned_class_no, group_by
+        )
+        add_para(f"{c_key} 반편성 명단", char_pr_id=3, para_pr_id=0, page_break=1 if c_idx > 0 else 0)
         body_parts.append(
             _hwpx_roster_table_xml(
                 student_rows,
-                roster_widths,
-                table_id=tbl_id_counter,
+                _ROSTER_WIDTHS,
+                table_id=1001 + c_idx,
                 row_height=1850,
-                para_id=para_id_counter,
+                para_id=para_id,
                 group_by=group_by,
             )
         )
-        para_id_counter += 1
-        tbl_id_counter += 1
+        para_id += 1
 
-    chunk_size = 12
-    summary_chunks = [
-        all_summary_blocks[i : i + chunk_size]
-        for i in range(0, len(all_summary_blocks), chunk_size)
-    ]
-    summary_tbl_id = 2001
-
-    for chunk_idx, chunk in enumerate(summary_chunks):
+    # 2) 학년학급 배정예정 학생수 표 (12블록씩 나눠서)
+    for chunk_idx, start in enumerate(range(0, len(summary_blocks), _SUMMARY_CHUNK_SIZE)):
+        chunk = summary_blocks[start : start + _SUMMARY_CHUNK_SIZE]
         if chunk_idx == 0:
-            body_parts.append(
-                _hwpx_para_xml(
-                    "",
-                    char_pr_id=0,
-                    para_pr_id=0,
-                    page_break=1 if sorted_group_keys else 0,
-                    para_id=para_id_counter,
-                )
-            )
-            para_id_counter += 1
-            body_parts.append(
-                _hwpx_para_xml(
-                    "학년학급 배정예정 학생수",
-                    char_pr_id=3,
-                    para_pr_id=1,
-                    page_break=0,
-                    para_id=para_id_counter,
-                )
-            )
-            para_id_counter += 1
+            add_para("", char_pr_id=0, para_pr_id=0, page_break=1 if sorted_group_keys else 0)
+            add_para("학년학급 배정예정 학생수", char_pr_id=3, para_pr_id=1, page_break=0)
         else:
-            body_parts.append(
-                _hwpx_para_xml(
-                    "",
-                    char_pr_id=0,
-                    para_pr_id=0,
-                    page_break=1,
-                    para_id=para_id_counter,
-                )
-            )
-            para_id_counter += 1
-
+            add_para("", char_pr_id=0, para_pr_id=0, page_break=1)
         body_parts.append(
             _hwpx_summary_table_xml(
                 chunk,
-                summary_widths,
-                table_id=summary_tbl_id,
+                _SUMMARY_WIDTHS,
+                table_id=2001 + chunk_idx,
                 row_height=1450,
-                para_id=para_id_counter,
+                para_id=para_id,
                 bold_char_pr_id=6,
                 total_border_fill_id=23,
             )
         )
-        para_id_counter += 1
-        summary_tbl_id += 1
+        para_id += 1
 
     return f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?>{sec_open_tag}{"".join(body_parts)}</hs:sec>'.encode("utf-8")
 

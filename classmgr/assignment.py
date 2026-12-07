@@ -38,7 +38,7 @@ def assign_classes(table, specs, avoid_entries, num_classes, progress=None, seed
     return AssignmentResult(assign, rules, avoid_idx, warnings, penalty, t_pairs, t_groups)
 
 
-def build_report(table, result, num_classes):
+def build_report(result, num_classes):
     assign = result.assign
     sizes = class_sizes(assign, num_classes)
 

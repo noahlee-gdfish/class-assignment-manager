@@ -44,7 +44,10 @@ def describe_spec(s):
     return s.kind
 
 
-def read_condition_workbook(path):
+_RULE_COLUMNS = ["사용", "조건유형", "대상열", "비교", "기준값", "줄일인원", "중요도"]
+
+
+def _check_condition_extension(path):
     ext = os.path.splitext(path)[1].lower()
     if ext in (".txt", ".csv"):
         raise ConditionError(
@@ -56,98 +59,116 @@ def read_condition_workbook(path):
     if ext not in (".xlsx", ".xlsm"):
         raise ConditionError([f"조건 파일은 .xlsx 형식이어야 합니다: {os.path.basename(path)}"])
 
-    wb = None
+
+def _get_rule_sheet(wb):
+    if SHEET_RULES in wb.sheetnames:
+        return wb[SHEET_RULES]
+    if "조건" in wb.sheetnames:
+        return wb["조건"]
+    raise ConditionError([f"'{SHEET_RULES}' 시트를 찾을 수 없습니다. 조건 양식을 사용했는지 확인해 주세요."])
+
+
+def _find_rule_header(ws):
+    """머리글 행 번호와 {정규화된 머리글: 열 번호} 를 돌려준다."""
+    header_row = None
+    for r in range(1, min(ws.max_row, 30) + 1):
+        if "조건유형" in [norm_header(c.value) for c in ws[r]]:
+            header_row = r
+            break
+    if header_row is None:
+        raise ConditionError(
+            ["'기본조건' 시트에서 머리글('조건 유형' 칸)을 찾지 못했습니다. 조건 양식을 사용했는지 확인해 주세요."]
+        )
+
+    col_of = {}
+    for c in ws[header_row]:
+        key = norm_header(c.value)
+        if key:
+            col_of[key] = c.column
+    missing = [h for h in _RULE_COLUMNS if h not in col_of]
+    if missing:
+        raise ConditionError([f"머리글이 빠져 있습니다: {', '.join(missing)} (양식의 머리글을 바꾸지 마세요)"])
+    return header_row, col_of
+
+
+def _parse_rule_row(ws, r, vals, memo_col, type_map, errors):
+    """한 행을 검사해 RuleSpec 을 돌려준다. 건너뛸 행이거나 오류가 있으면 None (오류는 errors 에 추가)."""
+    pre = f"기본조건 시트 {r}행: "
+    use = norm_text(vals["사용"])
+    if use == "":
+        errors.append(pre + "'사용' 칸에서 '사용' 또는 '안함'을 선택해 주세요.")
+        return None
+    if use not in ("사용", "안함"):
+        errors.append(pre + f"'사용' 칸에는 '사용' 또는 '안함'만 입력할 수 있습니다. (입력값: {use})")
+        return None
+    if use == "안함":
+        return None
+
+    before = len(errors)
+    kind = type_map.get(norm_header(vals["조건유형"]))
+    if kind is None:
+        errors.append(pre + f"조건 유형이 올바르지 않습니다. (입력값: {norm_text(vals['조건유형']) or '빈 칸'})")
+        return None
+    column = norm_text(vals["대상열"])
+    if column == "":
+        errors.append(pre + "'대상 열'을 선택해 주세요.")
+
+    op = ""
+    if kind in TYPES_NEED_OP:
+        raw_op = norm_text(vals["비교"])
+        op = OP_ALIASES.get(raw_op, "")
+        if not op:
+            errors.append(pre + f"'비교' 칸을 목록에서 선택해 주세요. (입력값: {raw_op or '빈 칸'})")
+
+    value = vals["기준값"]
+    if kind in TYPES_NEED_VALUE and norm_text(value) == "":
+        errors.append(pre + "'기준값'을 입력해 주세요.")
+    if kind == "상하위 분산" and norm_text(value) != "":
+        num = parse_number(value)
+        if num is None or not (0 < num < 50):
+            errors.append(pre + "'상하위 분산'의 기준값은 1~49 사이 숫자(%)여야 합니다.")
+
+    extra = None
+    if kind in TYPES_NEED_EXTRA:
+        extra = parse_number(vals["줄일인원"])
+        if extra is None or extra <= 0:
+            errors.append(pre + "'줄일 인원'에 0보다 큰 숫자를 입력해 주세요. (예: 1)")
+
+    importance = norm_text(vals["중요도"])
+    if kind == "인원 조정":
+        importance = "필수"
+    if importance not in IMPORTANCE_WEIGHT:
+        errors.append(pre + f"'중요도'를 목록(필수/높음/보통/낮음)에서 선택해 주세요. (입력값: {importance or '빈 칸'})")
+
+    if len(errors) != before:
+        return None
+    memo = norm_text(ws.cell(row=r, column=memo_col).value) if memo_col else ""
+    return RuleSpec(r, kind, column, op, value, extra, importance, memo)
+
+
+def read_condition_workbook(path):
+    _check_condition_extension(path)
+
     try:
         wb = load_workbook(path, data_only=True)
     except Exception as e:
         raise ConditionError([f"조건 파일을 열 수 없습니다: {e}"])
 
     try:
-        if SHEET_RULES in wb.sheetnames:
-            ws = wb[SHEET_RULES]
-        elif "조건" in wb.sheetnames:
-            ws = wb["조건"]
-        else:
-            raise ConditionError([f"'{SHEET_RULES}' 시트를 찾을 수 없습니다. 조건 양식을 사용했는지 확인해 주세요."])
-
-        header_row = None
-        for r in range(1, min(ws.max_row, 30) + 1):
-            if "조건유형" in [norm_header(c.value) for c in ws[r]]:
-                header_row = r
-                break
-        if header_row is None:
-            raise ConditionError(
-                ["'기본조건' 시트에서 머리글('조건 유형' 칸)을 찾지 못했습니다. 조건 양식을 사용했는지 확인해 주세요."]
-            )
-
-        col_of = {}
-        for c in ws[header_row]:
-            key = norm_header(c.value)
-            if key:
-                col_of[key] = c.column
-        needed = ["사용", "조건유형", "대상열", "비교", "기준값", "줄일인원", "중요도"]
-        missing = [h for h in needed if h not in col_of]
-        if missing:
-            raise ConditionError([f"머리글이 빠져 있습니다: {', '.join(missing)} (양식의 머리글을 바꾸지 마세요)"])
+        ws = _get_rule_sheet(wb)
+        header_row, col_of = _find_rule_header(ws)
         memo_col = col_of.get("메모")
 
         type_map = {t.replace(" ", ""): t for t in RULE_TYPES}
         errors = []
         specs = []
         for r in range(header_row + 1, ws.max_row + 1):
-            vals = {name: ws.cell(row=r, column=col_of[name]).value for name in needed}
+            vals = {name: ws.cell(row=r, column=col_of[name]).value for name in _RULE_COLUMNS}
             if all(norm_text(v) == "" for v in vals.values()):
                 continue
-            pre = f"기본조건 시트 {r}행: "
-            use = norm_text(vals["사용"])
-            if use == "":
-                errors.append(pre + "'사용' 칸에서 '사용' 또는 '안함'을 선택해 주세요.")
-                continue
-            if use not in ("사용", "안함"):
-                errors.append(pre + f"'사용' 칸에는 '사용' 또는 '안함'만 입력할 수 있습니다. (입력값: {use})")
-                continue
-            if use == "안함":
-                continue
-
-            before = len(errors)
-            kind = type_map.get(norm_header(vals["조건유형"]))
-            if kind is None:
-                errors.append(pre + f"조건 유형이 올바르지 않습니다. (입력값: {norm_text(vals['조건유형']) or '빈 칸'})")
-                continue
-            column = norm_text(vals["대상열"])
-            if column == "":
-                errors.append(pre + "'대상 열'을 선택해 주세요.")
-
-            op = ""
-            if kind in TYPES_NEED_OP:
-                raw_op = norm_text(vals["비교"])
-                op = OP_ALIASES.get(raw_op, "")
-                if not op:
-                    errors.append(pre + f"'비교' 칸을 목록에서 선택해 주세요. (입력값: {raw_op or '빈 칸'})")
-
-            value = vals["기준값"]
-            if kind in TYPES_NEED_VALUE and norm_text(value) == "":
-                errors.append(pre + "'기준값'을 입력해 주세요.")
-            if kind == "상하위 분산" and norm_text(value) != "":
-                num = parse_number(value)
-                if num is None or not (0 < num < 50):
-                    errors.append(pre + "'상하위 분산'의 기준값은 1~49 사이 숫자(%)여야 합니다.")
-
-            extra = None
-            if kind in TYPES_NEED_EXTRA:
-                extra = parse_number(vals["줄일인원"])
-                if extra is None or extra <= 0:
-                    errors.append(pre + "'줄일 인원'에 0보다 큰 숫자를 입력해 주세요. (예: 1)")
-
-            importance = norm_text(vals["중요도"])
-            if kind == "인원 조정":
-                importance = "필수"
-            if importance not in IMPORTANCE_WEIGHT:
-                errors.append(pre + f"'중요도'를 목록(필수/높음/보통/낮음)에서 선택해 주세요. (입력값: {importance or '빈 칸'})")
-
-            if len(errors) == before:
-                memo = norm_text(ws.cell(row=r, column=memo_col).value) if memo_col else ""
-                specs.append(RuleSpec(r, kind, column, op, value, extra, importance, memo))
+            spec = _parse_rule_row(ws, r, vals, memo_col, type_map, errors)
+            if spec is not None:
+                specs.append(spec)
 
         if errors:
             raise ConditionError(errors)
