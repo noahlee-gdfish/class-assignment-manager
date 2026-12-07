@@ -1,6 +1,7 @@
 build/
 dist/
 결과/
+classmgr/__pycache__/
 *.xlsx
 *.spec
 !조건양식.xlsx
