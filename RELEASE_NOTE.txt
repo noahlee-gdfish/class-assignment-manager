@@ -24,3 +24,7 @@ v1.1
 ==========================
 v1.1.01
 - python refactoring
+==========================
+v1.1.02
+- UI update
+- release script update
