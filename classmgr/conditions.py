@@ -207,16 +207,16 @@ def _read_pair_sheet(wb, sheet_name, errors, required=True):
     ws = wb[sheet_name]
     header_row = None
     for r in range(1, min(ws.max_row, 30) + 1):
-        if "고유번호1" in [norm_header(c.value) for c in ws[r]]:
+        if "학생개인번호1" in [norm_header(c.value) for c in ws[r]]:
             header_row = r
             break
     if header_row is None:
-        errors.append(f"'{sheet_name}' 시트에서 머리글(고유번호1, 이름1, 고유번호2, 이름2)을 찾지 못했습니다.")
+        errors.append(f"'{sheet_name}' 시트에서 머리글(학생개인번호1, 이름1, 학생개인번호2, 이름2)을 찾지 못했습니다.")
         return []
     col_of = {norm_header(c.value): c.column for c in ws[header_row] if norm_header(c.value)}
-    names = ["고유번호1", "이름1", "고유번호2", "이름2"]
+    names = ["학생개인번호1", "이름1", "학생개인번호2", "이름2"]
     if any(n not in col_of for n in names):
-        errors.append(f"'{sheet_name}' 시트의 머리글이 올바르지 않습니다. (고유번호1, 이름1, 고유번호2, 이름2)")
+        errors.append(f"'{sheet_name}' 시트의 머리글이 올바르지 않습니다. (학생개인번호1, 이름1, 학생개인번호2, 이름2)")
         return []
     entries = []
     for r in range(header_row + 1, ws.max_row + 1):
@@ -224,7 +224,7 @@ def _read_pair_sheet(wb, sheet_name, errors, required=True):
         if not any(vals):
             continue
         if not all(vals):
-            errors.append(f"{sheet_name} 시트 {r}행: 고유번호1, 이름1, 고유번호2, 이름2 네 칸을 모두 입력해 주세요.")
+            errors.append(f"{sheet_name} 시트 {r}행: 학생개인번호1, 이름1, 학생개인번호2, 이름2 네 칸을 모두 입력해 주세요.")
             continue
         entries.append((r, (vals[0], vals[1]), (vals[2], vals[3])))
     return entries

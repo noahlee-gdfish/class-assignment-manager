@@ -7,7 +7,7 @@ from .utils import norm_text
 
 def match_pair_entries(table, entries, sheet_name):
     by_key, by_id = {}, {}
-    for i, (sid, name) in enumerate(zip(table["고유번호"], table["이름"])):
+    for i, (sid, name) in enumerate(zip(table["학생개인번호"], table["이름"])):
         key = (norm_text(sid), norm_text(name))
         by_key[key] = i
         by_id[key[0]] = key[1]
@@ -18,9 +18,9 @@ def match_pair_entries(table, entries, sheet_name):
             for x, i in ((a, ia), (b, ib)):
                 if i is None:
                     if x[0] in by_id:
-                        why = f"고유번호 {x[0]}의 이름은 '{by_id[x[0]]}'입니다"
+                        why = f"학생개인번호 {x[0]}의 이름은 '{by_id[x[0]]}'입니다"
                     else:
-                        why = "학생명단에 없는 고유번호입니다"
+                        why = "학생명단에 없는 학생개인번호입니다"
                     errors.append(f"{sheet_name} 시트 {row}행: {x[0]},{x[1]} → {why}.")
             continue
         if ia == ib:
@@ -59,7 +59,7 @@ def build_together_groups(table, together_entries, avoid_entries, num_classes):
     groups = [sorted(g) for g in members.values()]
 
     errors, warnings = [], []
-    ids = lambda i: f"{norm_text(table.value_at(i, '고유번호'))},{norm_text(table.value_at(i, '이름'))}"
+    ids = lambda i: f"{norm_text(table.value_at(i, '학생개인번호'))},{norm_text(table.value_at(i, '이름'))}"
     for row, i, j in match_pair_entries(table, avoid_entries, SHEET_AVOID):
         if find(i) == find(j):
             errors.append(

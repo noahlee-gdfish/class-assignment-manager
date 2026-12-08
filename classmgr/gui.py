@@ -319,7 +319,7 @@ class ClassAssignmentApp:
             os.makedirs(out_dir, exist_ok=True)
 
             table = load_student_table(s_path)
-            for col in ("고유번호", "이름"):
+            for col in ("학생개인번호", "이름"):
                 if col not in table.columns:
                     raise ConditionError([f"학생명단 엑셀에 '{col}' 열이 없습니다."])
 

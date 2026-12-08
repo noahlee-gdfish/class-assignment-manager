@@ -155,7 +155,7 @@ def _build_assignment_lookup(table, result, num_classes):
     def sort_members(idx_list):
         return sorted(
             idx_list,
-            key=lambda i: (norm_text(table.value_at(i, "이름")), sort_key_code(table.value_at(i, "고유번호"))),
+            key=lambda i: (norm_text(table.value_at(i, "이름")), sort_key_code(table.value_at(i, "학생개인번호"))),
         )
 
     sorted_classes = [sort_members(class_student_indices[c]) for c in range(num_classes)]
@@ -194,20 +194,20 @@ def _write_rows(ws, rows, start_row=2, center=False):
 
 
 _TOTAL_HEADERS = [
-    "고유번호", "학년", "반", "번호", "이름", "성별", "생년월일",
+    "학생개인번호", "학년", "반", "번호", "이름", "성별", "생년월일",
     "구분", "진상", "다문화", "새학년", "배정반", "배정반번호", "비고",
 ]
 _CLASS_SHEET_COLS = [
-    "고유번호", "현재반", "배정반번호", "이름", "성별",
+    "학생개인번호", "현재반", "배정반번호", "이름", "성별",
     "생년월일", "구분", "진상", "다문화", "비고",
 ]
 
 
 def _build_total_rows(table, assigned_class_name, assigned_class_no):
     rows = []
-    for i in sorted(range(len(table)), key=lambda i: sort_key_code(table.value_at(i, "고유번호"))):
+    for i in sorted(range(len(table)), key=lambda i: sort_key_code(table.value_at(i, "학생개인번호"))):
         rows.append([
-            table.value_at(i, "고유번호"),
+            table.value_at(i, "학생개인번호"),
             table.value_at(i, "학년"),
             table.value_at(i, "현재반"),
             table.value_at(i, "현재번호"),
@@ -281,7 +281,7 @@ def _fill_total_sheet(wt, total_rows):
         highlight = _fill("FEF08A")
         for row_idx in range(2, len(total_rows) + 2):
             wt.cell(row=row_idx, column=t_idx).fill = highlight
-    align_column_right(wt, _TOTAL_HEADERS, "고유번호")
+    align_column_right(wt, _TOTAL_HEADERS, "학생개인번호")
 
     num_cols = len(_TOTAL_HEADERS)
     max_row = 1 + len(total_rows)
@@ -296,7 +296,7 @@ def _add_class_sheets(wb, table, sorted_classes, num_classes):
         _write_header(wc, _CLASS_SHEET_COLS)
         rows = [
             [
-                table.value_at(student_i, "고유번호"),
+                table.value_at(student_i, "학생개인번호"),
                 table.value_at(student_i, "현재반"),
                 idx,
                 table.value_at(student_i, "이름"),
@@ -311,7 +311,7 @@ def _add_class_sheets(wb, table, sorted_classes, num_classes):
         ]
         _write_rows(wc, rows)
         apply_header_filter(wc, len(_CLASS_SHEET_COLS), len(members))
-        align_column_right(wc, _CLASS_SHEET_COLS, "고유번호")
+        align_column_right(wc, _CLASS_SHEET_COLS, "학생개인번호")
 
         num_cols = len(_CLASS_SHEET_COLS)
         max_row = 1 + len(members)

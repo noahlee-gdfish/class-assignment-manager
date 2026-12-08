@@ -59,7 +59,7 @@ def load_student_table(path):
             if r is None:
                 break
             normed = {norm_header(v) for v in r if norm_text(v) != ""}
-            if "고유번호" in normed and "이름" in normed:
+            if "학생개인번호" in normed and "이름" in normed:
                 header_row = r
                 break
             buffered_rows.append(r)

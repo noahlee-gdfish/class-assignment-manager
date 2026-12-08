@@ -442,9 +442,9 @@ def _sorted_members(table, indices, assigned_class_no, group_by):
     if group_by == "assigned":
         return sorted(
             indices,
-            key=lambda idx: (assigned_class_no[idx], sort_key_code(table.value_at(idx, "고유번호"))),
+            key=lambda idx: (assigned_class_no[idx], sort_key_code(table.value_at(idx, "학생개인번호"))),
         )
-    return sorted(indices, key=lambda idx: sort_key_code(table.value_at(idx, "고유번호")))
+    return sorted(indices, key=lambda idx: sort_key_code(table.value_at(idx, "학생개인번호")))
 
 
 def _build_hwpx_section0_xml(
