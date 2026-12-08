@@ -5,7 +5,7 @@ from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 
 from .assignment import build_report
-from .utils import class_label, increment_grade, norm_text, parse_number, sort_key_code
+from .utils import class_label, extract_given_name, increment_grade, norm_text, parse_number, sort_key_code
 
 _THIN_SIDE = Side(style="thin", color="000000")
 _MED_SIDE = Side(style="medium", color="000000")
@@ -104,11 +104,11 @@ def build_summary_lines(table, num_classes, student_name, cond_name):
 
     name_counts = {}
     for v in table["이름"]:
-        t = norm_text(v)
-        if t:
-            name_counts[t] = name_counts.get(t, 0) + 1
+        given = extract_given_name(v)
+        if given:
+            name_counts[given] = name_counts.get(given, 0) + 1
     same_name = sum(c for c in name_counts.values() if c >= 2)
-    lines.append(f"동명이인 학생수: {same_name}명 (전체의 {_pct(same_name, total)})")
+    lines.append(f"동명이인(이름 기준) 학생수: {same_name}명 (전체의 {_pct(same_name, total)})")
 
     multi = None
     if "다문화" in cols:
@@ -194,11 +194,11 @@ def _write_rows(ws, rows, start_row=2, center=False):
 
 
 _TOTAL_HEADERS = [
-    "학생개인번호", "학년", "반", "번호", "이름", "성별", "생년월일",
+    "학년", "반", "번호", "이름", "학생개인번호", "성별", "생년월일",
     "구분", "진상", "다문화", "새학년", "배정반", "배정반번호", "비고",
 ]
 _CLASS_SHEET_COLS = [
-    "학생개인번호", "현재반", "배정반번호", "이름", "성별",
+    "현재반", "배정반번호", "이름", "학생개인번호", "성별",
     "생년월일", "구분", "진상", "다문화", "비고",
 ]
 
@@ -207,11 +207,11 @@ def _build_total_rows(table, assigned_class_name, assigned_class_no):
     rows = []
     for i in sorted(range(len(table)), key=lambda i: sort_key_code(table.value_at(i, "학생개인번호"))):
         rows.append([
-            table.value_at(i, "학생개인번호"),
             table.value_at(i, "학년"),
             table.value_at(i, "현재반"),
             table.value_at(i, "현재번호"),
             table.value_at(i, "이름"),
+            table.value_at(i, "학생개인번호"),
             table.value_at(i, "성별"),
             table.value_at(i, "생년월일"),
             table.value_at(i, "구분"),
@@ -296,10 +296,10 @@ def _add_class_sheets(wb, table, sorted_classes, num_classes):
         _write_header(wc, _CLASS_SHEET_COLS)
         rows = [
             [
-                table.value_at(student_i, "학생개인번호"),
                 table.value_at(student_i, "현재반"),
                 idx,
                 table.value_at(student_i, "이름"),
+                table.value_at(student_i, "학생개인번호"),
                 table.value_at(student_i, "성별"),
                 table.value_at(student_i, "생년월일"),
                 table.value_at(student_i, "구분"),

@@ -5,6 +5,19 @@ import re
 
 from .constants import GANADA_SYLLABLES
 
+_TWO_CHAR_SURNAMES = {
+    "남궁", "제갈", "황보", "선우", "사공", "서문", "독고", "동방", "어금",
+}
+
+def extract_given_name(full_name) -> str:
+    text = norm_text(full_name)
+    if not text:
+        return ""
+    if len(text) >= 3 and text[:2] in _TWO_CHAR_SURNAMES:
+        return text[2:].strip()
+    if len(text) >= 2:
+        return text[1:].strip()
+    return text
 
 def class_label(class_idx: int) -> str:
     """0-based 반 인덱스를 '가', '나', ... 형태의 문자열로 변환한다."""

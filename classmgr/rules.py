@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from .conditions import RuleSpec, describe_spec
 from .constants import IMPORTANCE_WEIGHT, OP_TO_LABEL
 from .errors import ConditionError
-from .utils import format_number, norm_text, parse_number
+from .utils import extract_given_name, format_number, norm_text, parse_number
 
 
 @dataclass
@@ -104,7 +104,14 @@ def _range_text(vals, unit=""):
 
 
 def _build_separate(table, sp, k, rng, warnings, errors, ctx):
-    texts = [norm_text(v) for v in table[sp.column]]
+    is_name_col = norm_text(sp.column) == "이름"
+    if is_name_col:
+        texts = [extract_given_name(v) for v in table[sp.column]]
+        unit_label = "이름(성 제외)"
+    else:
+        texts = [norm_text(v) for v in table[sp.column]]
+        unit_label = sp.column
+
     groups = {}
     for i, t in enumerate(texts):
         if t:
@@ -114,21 +121,21 @@ def _build_separate(table, sp, k, rng, warnings, errors, ctx):
     for t, g in groups.items():
         if len(g) > 30:
             errors.append(
-                f"기본조건 시트 {sp.row}행: '{sp.column}' 값 '{t}'을 가진 학생이 {len(g)}명입니다. "
+                f"기본조건 시트 {sp.row}행: '{unit_label}' 값 '{t}'을 가진 학생이 {len(g)}명입니다. "
                 f"'같은 값 분리'에는 값이 거의 겹치지 않는 열(예: 이름)을 사용해 주세요."
             )
             return None
         if len(g) > k:
             warnings.append(
-                f"'{sp.column}' 값 '{t}' 학생이 {len(g)}명으로 반 수({k})보다 많아 모두 분리할 수 없습니다. ({sp.row}행)"
+                f"'{unit_label}' 값 '{t}' 학생이 {len(g)}명으로 반 수({k})보다 많아 모두 분리할 수 없습니다. ({sp.row}행)"
             )
         pairs.extend(itertools.combinations(g, 2))
 
     def evaluate(assign, k_):
         bad = [t for t, g in groups.items() if len({assign[i] for i in g}) < len(g)]
         if not groups:
-            return dict(text=f"'{sp.column}' 값이 같은 학생이 없습니다.", ok=True, columns=[])
-        text = f"같은 {sp.column} 값 {len(groups)}그룹 중 {len(groups) - len(bad)}그룹 분리 성공"
+            return dict(text=f"'{unit_label}' 값이 같은 학생이 없습니다.", ok=True, columns=[])
+        text = f"같은 {unit_label} 값 {len(groups)}그룹 중 {len(groups) - len(bad)}그룹 분리 성공"
         if bad:
             text += f" / 같은 반에 남은 그룹: {', '.join(bad[:5])}"
         return dict(text=text, ok=not bad, columns=[])
