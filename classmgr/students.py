@@ -74,17 +74,23 @@ def load_student_table(path):
 
         columns = []
         valid_indices = []
+        name_col_pos = None
         for idx, h in enumerate(header_row):
             name = norm_text(h)
             if name:
+                if name == "이름" and name_col_pos is None:
+                    name_col_pos = len(columns)
                 columns.append(name)
                 valid_indices.append(idx)
 
         rows = []
         for raw_row in itertools.chain(remaining, row_iter):
             picked = [raw_row[idx] if idx < len(raw_row) else None for idx in valid_indices]
-            if any(norm_text(v) != "" for v in picked):
-                rows.append(picked)
+            if not any(norm_text(v) != "" for v in picked):
+                continue
+            if name_col_pos is not None and norm_text(picked[name_col_pos]) == "":
+                continue
+            rows.append(picked)
 
         return StudentTable(columns, rows)
     finally:
