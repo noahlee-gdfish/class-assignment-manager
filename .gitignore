@@ -1,6 +1,6 @@
 build/
 dist/
-결과/
+결과*/
 classmgr/__pycache__/
 *.xlsx
 *.spec

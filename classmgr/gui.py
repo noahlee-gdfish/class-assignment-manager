@@ -1,5 +1,6 @@
 """화면 (tkinter GUI)"""
 
+from datetime import datetime
 import os
 import queue
 import threading
@@ -253,7 +254,8 @@ class ClassAssignmentApp:
 
     def _build_output_paths(self, student_file_path: str, make_hwpx: bool):
         base_dir = self._get_app_base_dir()
-        out_dir = os.path.join(base_dir, "결과")
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        out_dir = os.path.join(base_dir, f"결과_{timestamp}")
         excel_path = os.path.join(out_dir, "반배치_결과.xlsx")
         hwpx_paths = None
         if make_hwpx:
