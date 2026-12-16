@@ -1,5 +1,6 @@
 """개별조정 탭 화면"""
 
+from datetime import datetime
 import os
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
@@ -7,8 +8,9 @@ from tkinter import filedialog, messagebox, ttk
 from .adjust import AdjustSession
 from .errors import ConditionError
 from .excel_writer import write_result_excel
+from .history_panel import HistoryPanel
 from .hwpx_writer import write_result_hwpx
-from .settings import build_output_paths, get_app_base_dir
+from .settings import get_app_base_dir
 from .theme import action_button, create_scrollable_treeview
 from .utils import class_label, norm_text
 
@@ -89,14 +91,24 @@ class IndividualAdjustTab(ttk.Frame):
 
         action_button(action_row, "조정 결과 저장 (xlsx/hwpx)", self.save_adjusted_outputs, padx=12).pack(side="right")
 
-        split = ttk.PanedWindow(outer, orient="horizontal")
-        split.pack(fill="both", expand=True, pady=(10, 6))
+        body = ttk.Frame(outer, style="App.TFrame")
+        body.pack(fill="both", expand=True, pady=(10, 6))
+
+        # 내역 패널을 먼저 배치해야 창이 좁아져도 오른쪽에서 잘리지 않는다.
+        self.history_panel = HistoryPanel(body, on_undo=self.undo_swap)
+        self.history_panel.pack(side="right", fill="y", padx=(6, 0))
+
+        # 학생목록과 후보목록은 항상 같은 폭을 갖는다.
+        split = ttk.Frame(body, style="App.TFrame")
+        split.pack(side="left", fill="both", expand=True)
+        split.columnconfigure((0, 1), weight=1, uniform="list")
+        split.rowconfigure(0, weight=1)
 
         left_card = ttk.Frame(split, style="Card.TFrame", padding=8)
         ttk.Label(left_card, text="배정반별 학생목록", style="Section.TLabel").pack(anchor="w", pady=(0, 6))
-        self.class_notebook = ttk.Notebook(left_card)
+        self.class_notebook = ttk.Notebook(left_card, style="Class.TNotebook")
         self.class_notebook.pack(fill="both", expand=True)
-        split.add(left_card, weight=3)
+        left_card.grid(row=0, column=0, sticky="nsew", padx=(0, 3))
 
         right_card = ttk.Frame(split, style="Card.TFrame", padding=8)
         ttk.Label(right_card, text="Swap 가능 후보목록", style="Section.TLabel").pack(anchor="w")
@@ -108,22 +120,25 @@ class IndividualAdjustTab(ttk.Frame):
         )
         self.selected_info_label.pack(anchor="w", pady=(4, 6))
 
+        cand_area = ttk.Frame(right_card, style="Card.TFrame")
+        cand_area.pack(fill="both", expand=True)
         self.cand_tree = create_scrollable_treeview(
-            right_card,
+            cand_area,
             [
                 ("class", "반", 55),
                 ("id", "학생개인번호", 95),
                 ("name", "이름", 85),
                 ("gender", "성별", 60),
             ],
-            height=15,
+            height=5,
         )
+        self.cand_tree.master.pack_forget()  # 불러오기 전에는 표를 숨겨 둔다.
         self.cand_tree.bind("<Double-1>", lambda _e: self.swap_selected_student())
 
         action_button(right_card, "선택 학생과 Swap 실행", self.swap_selected_student, pady=6).pack(
             fill="x", pady=(8, 0)
         )
-        split.add(right_card, weight=2)
+        right_card.grid(row=0, column=1, sticky="nsew", padx=(3, 0))
 
         ttk.Label(outer, textvariable=self.status_var, style="Status.TLabel", wraplength=1120).pack(anchor="w")
 
@@ -231,9 +246,11 @@ class IndividualAdjustTab(ttk.Frame):
             self.selected_student_idx = None
             self.selected_info_label.config(text="기준 학생을 클릭해 주세요.")
             self._reconfigure_candidate_tree()
+            self.cand_tree.master.pack(fill="both", expand=True)
             self.cand_tree.delete(*self.cand_tree.get_children())
 
             self._rebuild_class_tabs()
+            self._refresh_history()
             self.status_var.set(
                 f"불러오기 완료: 총 {len(session.table)}명 / {session.num_classes}개 반 "
                 f"(필수조건 열: {', '.join(session.essential_columns) or '없음'})"
@@ -255,24 +272,35 @@ class IndividualAdjustTab(ttk.Frame):
 
         for c_idx in range(self.session.num_classes):
             c_label = class_label(c_idx)
-            members = [i for i, c in enumerate(self.session.assign) if c == c_idx]
-            members.sort(
-                key=lambda i: (
-                    norm_text(self.session.table.value_at(i, "이름")),
-                    norm_text(self.session.table.value_at(i, "학생개인번호")),
-                )
-            )
-
             tab = ttk.Frame(self.class_notebook, style="Card.TFrame", padding=4)
             self.class_notebook.add(tab, text=c_label)
 
-            tree = create_scrollable_treeview(tab, cols, height=16)
-
-            for s_idx in members:
-                tree.insert("", "end", iid=str(s_idx), values=self._student_row_values(s_idx))
-
+            tree = create_scrollable_treeview(tab, cols, height=5)
+            tree.tag_configure("changed", background="#FFD966", foreground="#000000")
             tree.bind("<<TreeviewSelect>>", lambda _e, t=tree: self._on_select_student(t))
             self.class_trees[c_label] = tree
+            self._fill_class_tree(c_idx)
+
+    def _fill_class_tree(self, c_idx: int):
+        """해당 반의 학생 목록만 다시 채운다. 보고 있던 탭과 스크롤 위치는 유지된다."""
+        tree = self.class_trees[class_label(c_idx)]
+        x_pos, y_pos = tree.xview()[0], tree.yview()[0]
+        tree.delete(*tree.get_children())
+
+        members = [i for i, c in enumerate(self.session.assign) if c == c_idx]
+        members.sort(
+            key=lambda i: (
+                norm_text(self.session.table.value_at(i, "이름")),
+                norm_text(self.session.table.value_at(i, "학생개인번호")),
+            )
+        )
+        for s_idx in members:
+            tags = ("changed",) if self.session.is_changed(s_idx) else ()
+            tree.insert("", "end", iid=str(s_idx), values=self._student_row_values(s_idx), tags=tags)
+
+        tree.update_idletasks()
+        tree.xview_moveto(x_pos)
+        tree.yview_moveto(y_pos)
 
     def _on_select_student(self, tree: ttk.Treeview):
         sel = tree.selection()
@@ -314,17 +342,44 @@ class IndividualAdjustTab(ttk.Frame):
             return
 
         self.session.swap(i1, i2)
-
-        n1 = norm_text(self.session.table.value_at(i1, "이름"))
-        n2 = norm_text(self.session.table.value_at(i2, "이름"))
+        n1, n2 = self._student_name(i1), self._student_name(i2)
         c1 = class_label(self.session.assign[i1])
         c2 = class_label(self.session.assign[i2])
 
-        self._rebuild_class_tabs()
-        self.selected_student_idx = None
-        self.cand_tree.delete(*self.cand_tree.get_children())
+        self._refresh_after_change(i1, i2)
         self.selected_info_label.config(text=f"교체 완료: {n1}({c1}) ↔ {n2}({c2})")
         self.status_var.set(f"Swap 완료({n1} ↔ {n2}): 저장 시 변경된 반과 반 번호가 다시 할당됩니다.")
+
+    def undo_swap(self, index: int):
+        reason = self.session.undo_block_reason(index)
+        if reason:
+            messagebox.showwarning("원복 불가", reason)
+            return
+
+        i1, i2, _, _ = self.session.history[index]
+        self.session.undo(index)
+        n1, n2 = self._student_name(i1), self._student_name(i2)
+        self._refresh_after_change(i1, i2)
+        self.selected_info_label.config(text="기준 학생을 클릭해 주세요.")
+        self.status_var.set(f"원복 완료: {n1} ↔ {n2}")
+
+    def _student_name(self, student_idx: int) -> str:
+        return norm_text(self.session.table.value_at(student_idx, "이름"))
+
+    def _refresh_after_change(self, i1: int, i2: int):
+        """두 학생의 반 목록과 내역을 갱신하고 후보 선택을 비운다."""
+        for c_idx in (self.session.assign[i1], self.session.assign[i2]):
+            self._fill_class_tree(c_idx)
+        self.selected_student_idx = None
+        self.cand_tree.delete(*self.cand_tree.get_children())
+        self._refresh_history()
+
+    def _refresh_history(self):
+        self.history_panel.show([
+            f"{self._student_name(i1)}({class_label(c1)}→{class_label(c2)}) ↔ "
+            f"{self._student_name(i2)}({class_label(c2)}→{class_label(c1)})"
+            for i1, i2, c1, c2 in self.session.history
+        ])
 
     def save_adjusted_outputs(self):
         if self.session is None or not self.session.assign:
@@ -332,11 +387,12 @@ class IndividualAdjustTab(ttk.Frame):
             return
 
         make_hwpx = self.make_hwpx_var.get()
-        out_dir, _, hwpx_paths = build_output_paths(
-            self.roster_file_path.get().strip(), make_hwpx=make_hwpx
-        )
+        # 불러온 반배치 결과 파일과 같은 위치에 새 폴더를 만든다.
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        out_dir = os.path.join(self.session.result_dir, f"재배치결과_{timestamp}")
         excel_path = os.path.join(out_dir, "반배치_결과_개별조정.xlsx")
-        if hwpx_paths:
+        hwpx_paths = None
+        if make_hwpx:
             hwpx_paths = {
                 "current": os.path.join(out_dir, "반배치_결과_개별조정_현재반_기준.hwpx"),
                 "assigned": os.path.join(out_dir, "반배치_결과_개별조정_진급반_기준.hwpx"),
@@ -359,6 +415,10 @@ class IndividualAdjustTab(ttk.Frame):
                         hwpx_paths[mode], self.session.table, result_obj, self.session.num_classes, group_by=mode
                     )
                     saved_names.append(os.path.basename(hwpx_paths[mode]))
+
+            self.session.mark_saved()
+            for c_idx in range(self.session.num_classes):
+                self._fill_class_tree(c_idx)
 
             msg = f"저장 완료 : {out_dir}\n" + "\n".join(f"  - {n}" for n in saved_names)
             if unresolved:

@@ -19,8 +19,9 @@ class ClassAssignmentApp:
         self.version = version
         self.developer = developer
         self.root.title("학급 반 편성 매니저")
-        self.root.geometry("1180x680")
-        self.root.minsize(1080, 580)
+        width = min(1460, self.root.winfo_screenwidth() - 20)  # 작은 화면에서는 화면 폭에 맞춘다.
+        self.root.geometry(f"{width}x680")
+        self.root.minsize(min(1280, width), 580)
         self.root.configure(bg="#0D0F12")
 
         self.student_file_path = tk.StringVar()
@@ -68,6 +69,18 @@ class ClassAssignmentApp:
         outer.pack(fill="both", expand=True)
 
         ttk.Label(outer, text="학급 반 편성 매니저", style="Title.TLabel").pack(anchor="w")
+
+        # 하단 표시는 탭보다 먼저 배치해야 창이 낮아도 가려지지 않는다.
+        footer_box = tk.Frame(outer, bg="#0D0F12")
+        footer_box.pack(side="bottom", fill="x", pady=(6, 0))
+
+        tk.Label(
+            footer_box,
+            text=f"개발자 : {self.developer} | 버전 : v{self.version}",
+            bg="#0D0F12",
+            fg="#9CA3AF",
+            font=("맑은 고딕", 9),
+        ).pack(anchor="e", pady=0)
 
         notebook = ttk.Notebook(outer)
         notebook.pack(fill="both", expand=True, pady=(8, 0))
@@ -172,17 +185,6 @@ class ClassAssignmentApp:
         ttk.Label(assign_tab, textvariable=self.status_var, style="Status.TLabel", wraplength=1120).pack(
             anchor="w"
         )
-
-        footer_box = tk.Frame(outer, bg="#0D0F12")
-        footer_box.pack(side="bottom", fill="x", pady=(6, 0))
-
-        tk.Label(
-            footer_box,
-            text=f"개발자 : {self.developer} | 버전 : v{self.version}",
-            bg="#0D0F12",
-            fg="#9CA3AF",
-            font=("맑은 고딕", 9),
-        ).pack(anchor="e", pady=0)
 
     def create_file_row(self, parent, label_text, path_var, row_idx, filetypes):
         ttk.Label(parent, text=label_text, style="Field.TLabel").grid(

@@ -131,6 +131,7 @@ class AdjustSession:
         rng = random.Random(42)
         rules, r_warn = build_rules(table, specs, num_classes, rng)
 
+        self.result_dir = os.path.dirname(os.path.abspath(r_path))
         self.table = table
         self.specs = specs
         self.rules = rules
@@ -140,6 +141,8 @@ class AdjustSession:
         self.warnings = list(r_warn) + list(t_warn)
         self.num_classes = num_classes
         self.assign = assign
+        self.saved_assign = list(assign)  # 마지막으로 불러오거나 저장한 상태
+        self.history: list[tuple[int, int, int, int]] = []  # (학생1, 학생2, 원래 반1, 원래 반2)
         self.essential_columns, self.essential_signatures, self.separate_columns = (
             build_essential_profile(table, specs)
         )
@@ -188,9 +191,34 @@ class AdjustSession:
         return True
 
     def swap(self, i1: int, i2: int):
+        self.history.append((i1, i2, self.assign[i1], self.assign[i2]))
+        self._exchange(i1, i2)
+
+    def undo_block_reason(self, index: int) -> str | None:
+        """해당 내역을 원복할 수 없으면 이유를, 가능하면 None을 돌려준다."""
+        i1, i2, c1, c2 = self.history[index]
+        if self.assign[i1] != c2 or self.assign[i2] != c1:
+            return "이 학생은 이후에 다시 교체되었습니다. 최근 내역부터 원복해 주세요."
+        # 마지막 내역은 직전 상태로 돌아가는 것이므로 항상 허용한다.
+        if index != len(self.history) - 1 and not self.can_swap(i1, i2):
+            return "이후의 교체 때문에 지금 원복하면 조건에 위배됩니다. 최근 내역부터 원복해 주세요."
+        return None
+
+    def undo(self, index: int):
+        i1, i2, _, _ = self.history.pop(index)
+        self._exchange(i1, i2)
+
+    def _exchange(self, i1: int, i2: int):
         trial = list(self.assign)
         trial[i1], trial[i2] = trial[i2], trial[i1]
         self.assign = trial
+
+    def is_changed(self, student_idx: int) -> bool:
+        """저장하기 전에 반이 바뀐 학생인지 확인한다."""
+        return self.assign[student_idx] != self.saved_assign[student_idx]
+
+    def mark_saved(self):
+        self.saved_assign = list(self.assign)
 
     def swap_candidates(self, base_idx: int) -> list[int]:
         return [i for i in range(len(self.table)) if self.can_swap(base_idx, i)]

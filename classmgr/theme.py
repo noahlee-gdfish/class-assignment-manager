@@ -60,22 +60,44 @@ def setup_styles(root):
     )
 
     style.configure("TNotebook", background=bg_app, borderwidth=0)
+    # 모든 탭의 크기는 같게 두고, 선택한 탭만 색상과 굵은 글씨로 구분한다.
+    tab_padding = (12, 5)
     style.configure(
         "TNotebook.Tab",
         background="#1A1D24",
         foreground=fg_secondary,
-        padding=(12, 5),
-        font=("맑은 고딕", 9, "bold"),
+        padding=tab_padding,
+        width=8,  # 굵은 글씨가 되어도 폭이 변하지 않도록 고정
+        anchor="center",
+        font=("맑은 고딕", 9),
     )
     style.map(
         "TNotebook.Tab",
         background=[("selected", "#2B4C7E")],
         foreground=[("selected", "#FFFFFF")],
+        font=[("selected", ("맑은 고딕", 9, "bold"))],
+        padding=[("selected", tab_padding)],  # clam 테마의 선택 탭 여백 변경을 막는다.
+        expand=[("selected", (0, 0, 0, 0))],
     )
+    # 반별 탭(가, 나, 다...)은 반이 많아도 들어가도록 좁게 둔다.
+    style.configure("Class.TNotebook.Tab", width=3)
+
+
+def auto_hide(scrollbar):
+    """스크롤이 필요할 때만 스크롤바를 보여주는 콜백. 스크롤바는 grid로 먼저 배치해 둔다."""
+
+    def update(first, last):
+        if float(first) <= 0.0 and float(last) >= 1.0:
+            scrollbar.grid_remove()
+        else:
+            scrollbar.grid()
+        scrollbar.set(first, last)
+
+    return update
 
 
 def create_scrollable_treeview(parent, columns: list[tuple[str, str, int]], height: int = 16):
-    """가로·세로 스크롤바가 연결된 Treeview를 생성하고 (tree, container)를 돌려준다."""
+    """필요할 때만 보이는 가로·세로 스크롤바가 연결된 Treeview를 생성하고 (tree, container)를 돌려준다."""
     container = ttk.Frame(parent, style="Card.TFrame")
     container.pack(fill="both", expand=True)
     container.rowconfigure(0, weight=1)
@@ -85,7 +107,7 @@ def create_scrollable_treeview(parent, columns: list[tuple[str, str, int]], heig
     tree = ttk.Treeview(container, columns=col_ids, show="headings", height=height)
     vsb = ttk.Scrollbar(container, orient="vertical", command=tree.yview)
     hsb = ttk.Scrollbar(container, orient="horizontal", command=tree.xview)
-    tree.configure(yscrollcommand=vsb.set, xscrollcommand=hsb.set)
+    tree.configure(yscrollcommand=auto_hide(vsb), xscrollcommand=auto_hide(hsb))
 
     for c_id, title, width in columns:
         tree.heading(c_id, text=title)
